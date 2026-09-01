@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NIRMAAN — Command Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+/* ============================================================
+   NIRMAAN — National Integrated Response & Multi-Agency
+   Assistance Network. Disaster Ops Platform.
+   Design: dark command-center. Radar amber + signal cyan
+   on deep graphite. Monospaced telemetry, humane headings.
+   ============================================================ */
+
+:root{
+  --bg-0:#0a0d10;         /* deepest background */
+  --bg-1:#0f1417;         /* panel background */
+  --bg-2:#151b1f;         /* raised panel */
+  --bg-3:#1c2429;         /* hover/active surface */
+  --line:#26302f;         /* hairline borders */
+  --line-bright:#3a4a47;
+
+  --text-hi:#eef2ef;
+  --text-mid:#9fb0ac;
+  --text-dim:#5f7370;
+
+  --amber:#e8a33d;        /* primary alert / active */
+  --amber-dim:#7a5a2a;
+  --cyan:#4dd8c8;         /* secondary / info / OK */
+  --cyan-dim:#245954;
+  --red:#e5544b;          /* critical */
+  --red-dim:#5c2622;
+  --green:#6fbf6f;         /* resolved / safe */
+
+  --font-display:'Fraunces', Georgia, serif;
+  --font-body:'Inter', -apple-system, sans-serif;
+  --font-mono:'IBM Plex Mono', 'SFMono-Regular', monospace;
+
+  --radius:3px;
+  --radius-lg:6px;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(232,163,61,0.05), transparent),
+    radial-gradient(ellipse 900px 500px at 85% 0%, rgba(77,216,200,0.04), transparent),
+    linear-gradient(var(--bg-0),var(--bg-0)),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.014) 0px, rgba(255,255,255,0.014) 1px, transparent 1px, transparent 42px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.014) 0px, rgba(255,255,255,0.014) 1px, transparent 1px, transparent 42px);
+  background-attachment:fixed;
+  color:var(--text-hi);
+  font-family:var(--font-body);
+  font-size:15px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--cyan);text-decoration:none;}
+a:hover{text-decoration:underline;}
+
+h1,h2,h3{font-family:var(--font-display);font-weight:600;margin:0;color:var(--text-hi);}
+.mono{font-family:var(--font-mono);}
+
+/* Faint scan-line texture on the deepest bg only */
+.scanbg{
+  background-image:
+    linear-gradient(var(--bg-0),var(--bg-0)),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+}
+
+/* ---------- Top bar shared across all 3 apps ---------- */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 28px;
+  border-bottom:1px solid var(--line);
+  background:rgba(15,20,23,0.82);
+  backdrop-filter:blur(10px) saturate(140%);
+  -webkit-backdrop-filter:blur(10px) saturate(140%);
+  position:sticky;top:0;z-index:50;
+}
+.brand{display:flex;align-items:center;gap:12px;}
+.brand-mark{
+  width:34px;height:34px;border:1.5px solid var(--amber);border-radius:50%;
+  position:relative;flex-shrink:0;
+  box-shadow:0 0 12px -2px rgba(232,163,61,0.55), inset 0 0 8px -3px rgba(232,163,61,0.4);
+}
+.brand-mark::before{
+  content:'';position:absolute;inset:7px;border:1.5px solid var(--amber);border-radius:50%;
+}
+.brand-mark::after{
+  content:'';position:absolute;top:50%;left:50%;width:3px;height:3px;background:var(--amber);
+  border-radius:50%;transform:translate(-50%,-50%);
+  box-shadow:0 0 6px 1px var(--amber);
+}
+.brand-text h1{font-size:18px;letter-spacing:0.03em;text-transform:uppercase;}
+.brand-text span{display:block;font-size:11px;color:var(--text-dim);font-family:var(--font-mono);margin-top:1px;letter-spacing:0.03em;}
+
+.nav-links{display:flex;gap:4px;}
+.nav-links a{
+  padding:7px 14px;border-radius:var(--radius);font-size:13px;color:var(--text-mid);
+  border:1px solid transparent;font-family:var(--font-mono);letter-spacing:0.02em;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.nav-links a:hover{color:var(--text-hi);text-decoration:none;background:var(--bg-2);}
+.nav-links a.active{color:var(--amber);border-color:var(--amber-dim);background:rgba(232,163,61,0.08);box-shadow:0 0 10px -4px rgba(232,163,61,0.6);}
+
+.status-pill{
+  display:flex;align-items:center;gap:7px;font-family:var(--font-mono);font-size:12px;color:var(--text-mid);
+  padding:6px 12px;border:1px solid var(--line);border-radius:20px;background:var(--bg-2);
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0;}
+.dot.live{animation:pulse 1.8s ease-in-out infinite;}
+@keyframes pulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(111,191,111,0.5);}
+  50%{box-shadow:0 0 0 5px rgba(111,191,111,0);}
+}
+
+/* ---------- Layout helpers ---------- */
+.shell{max-width:1440px;margin:0 auto;padding:24px 28px 60px;}
+.grid{display:grid;gap:18px;}
+.panel{
+  background:linear-gradient(180deg, var(--bg-1), var(--bg-1) 60%, var(--bg-2));
+  border:1px solid var(--line);border-radius:var(--radius-lg);
+  padding:18px 20px;position:relative;
+  box-shadow:0 1px 0 0 rgba(255,255,255,0.02) inset, 0 8px 20px -14px rgba(0,0,0,0.6);
+  transition:border-color .15s;
+}
+.panel::before,.panel::after{
+  content:'';position:absolute;width:9px;height:9px;border-color:var(--line-bright);opacity:0.7;
+}
+.panel::before{top:-1px;left:-1px;border-top:1.5px solid;border-left:1.5px solid;border-color:inherit;}
+.panel::after{bottom:-1px;right:-1px;border-bottom:1.5px solid;border-right:1.5px solid;border-color:inherit;}
+.panel:hover{border-color:var(--line-bright);}
+.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line);}
+.panel-head h2{font-size:13px;font-family:var(--font-mono);font-weight:500;color:var(--text-hi);text-transform:uppercase;letter-spacing:0.04em;}
+.panel-head .hint{font-family:var(--font-mono);font-size:11px;color:var(--text-dim);}
+
+.badge{
+  font-family:var(--font-mono);font-size:10.5px;padding:2px 8px;border-radius:10px;
+  border:1px solid; display:inline-block; white-space:nowrap;
+}
+.badge.crit{color:var(--red);border-color:var(--red-dim);background:rgba(229,84,75,0.08);}
+.badge.warn{color:var(--amber);border-color:var(--amber-dim);background:rgba(232,163,61,0.08);}
+.badge.ok{color:var(--cyan);border-color:var(--cyan-dim);background:rgba(77,216,200,0.08);}
+.badge.done{color:var(--green);border-color:#2d4a2d;background:rgba(111,191,111,0.08);}
+
+button, .btn{
+  font-family:var(--font-body);font-size:13px;font-weight:600;
+  padding:9px 16px;border-radius:var(--radius);border:1px solid var(--line-bright);
+  background:var(--bg-2);color:var(--text-hi);cursor:pointer;transition:background .15s, border-color .15s, box-shadow .15s, transform .1s;
+}
+button:hover,.btn:hover{background:var(--bg-3);border-color:var(--text-dim);}
+button:active,.btn:active{transform:translateY(1px);}
+button.primary{background:var(--amber);border-color:var(--amber);color:#1a1305;box-shadow:0 0 16px -6px rgba(232,163,61,0.7);}
+button.primary:hover{background:#f2b352;box-shadow:0 0 20px -4px rgba(232,163,61,0.85);}
+button.danger{background:var(--red);border-color:var(--red);color:#2a0a08;box-shadow:0 0 16px -6px rgba(229,84,75,0.7);}
+button.danger:hover{background:#f06a60;box-shadow:0 0 20px -4px rgba(229,84,75,0.85);}
+button:disabled{opacity:0.4;cursor:not-allowed;box-shadow:none;}
+
+input,select,textarea{
+  font-family:var(--font-body);font-size:13.5px;
+  background:var(--bg-0);border:1px solid var(--line);border-radius:var(--radius);
+  color:var(--text-hi);padding:9px 11px;width:100%;
+}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--amber-dim);}
+label{font-size:12px;color:var(--text-mid);display:block;margin-bottom:5px;font-family:var(--font-mono);}
+
+::-webkit-scrollbar{width:9px;height:9px;}
+::-webkit-scrollbar-track{background:var(--bg-0);}
+::-webkit-scrollbar-thumb{background:var(--line-bright);border-radius:5px;}
+
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th{
+  text-align:left;font-family:var(--font-mono);font-size:11px;color:var(--text-dim);
+  text-transform:lowercase;font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line);
+}
+td{padding:10px 10px;border-bottom:1px solid var(--line);color:var(--text-mid);}
+tr:hover td{background:var(--bg-2);color:var(--text-hi);}
+
+.stat{display:flex;flex-direction:column;gap:2px;}
+.stat b{font-family:var(--font-mono);font-size:32px;font-weight:500;color:var(--text-hi);line-height:1;letter-spacing:-0.01em;}
+.stat span{font-size:11px;color:var(--text-dim);font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;}
+
+.leaflet-container{background:var(--bg-1) !important;border-radius:var(--radius-lg);}
+
+@media(max-width:900px){
+  .topbar{flex-wrap:wrap;gap:10px;}
+  .nav-links{order:3;width:100%;overflow-x:auto;}
+  .shell{padding:16px;}
+}
+
+</style>
+<style>
+  .layout{display:grid;grid-template-columns:2fr 1fr;gap:18px;}
+  #map{height:460px;width:100%;}
+  .stat-row{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:18px;}
+  .stat-row .panel{padding:16px 18px;}
+  .layer-toggles{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+  .layer-toggles button{padding:6px 12px;font-size:12px;font-weight:500;}
+  .layer-toggles button.on{background:var(--amber-dim);border-color:var(--amber);color:var(--text-hi);}
+  .sensor-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;}
+  .sensor-row:last-child{border-bottom:none;}
+  .sensor-val{font-family:var(--font-mono);font-weight:600;}
+  .sensor-val.danger{color:var(--red);}
+  .sim-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap;}
+  .sim-row > div{flex:1;min-width:140px;}
+  .sim-result{background:var(--bg-0);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-top:12px;font-size:13px;color:var(--text-mid);display:none;}
+  .sim-result.show{display:block;}
+  .sim-result b{color:var(--amber);}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px;}
+  .alert-form label{margin-top:10px;}
+  .priority-dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;}
+  @media(max-width:1100px){ .layout,.two-col{grid-template-columns:1fr;} .stat-row{grid-template-columns:repeat(2,1fr);} }
+</style>
+</head>
+<body class="scanbg">
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <div class="brand-text"><h1>NIRMAAN</h1><span>Emergency Command Center</span></div>
+  </div>
+  <div class="nav-links">
+    <a href="index.html">Public Portal</a>
+    <a href="admin.html" class="active">Command Center</a>
+    <a href="field.html">Field Responder</a>
+  </div>
+  <div class="status-pill"><span class="dot live"></span> 6 layers streaming</div>
+</div>
+
+<div class="shell">
+
+  <div class="stat-row">
+    <div class="panel stat"><b>7</b><span>active hazard zones</span></div>
+    <div class="panel stat"><b>5</b><span>incidents in progress</span></div>
+    <div class="panel stat"><b id="pendingCount">2</b><span>reports pending review</span></div>
+    <div class="panel stat"><b>4,260</b><span>people in shelters</span></div>
+    <div class="panel stat"><b style="color:var(--red)">3</b><span>critical alerts live</span></div>
+  </div>
+
+  <div class="layout">
+    <div class="panel">
+      <div class="panel-head"><h2>Geospatial operations map</h2><span class="hint">satellite · radar · river gauge · seismic</span></div>
+      <div class="layer-toggles">
+        <button class="on" data-l="hazard">Hazard zones</button>
+        <button class="on" data-l="corridor">Evac corridors</button>
+        <button class="on" data-l="shelter">Shelters</button>
+        <button class="on" data-l="report">Citizen reports</button>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Sensor telemetry</h2><span class="hint">live</span></div>
+      <div id="sensorList"></div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-head"><h2>Predictive risk simulation</h2><span class="hint">AI hazard-spread model</span></div>
+      <div class="sim-row">
+        <div><label>Hazard</label>
+          <select id="simHazard">
+            <option value="flood">Flood dispersion — Kosi embankment</option>
+            <option value="fire">Wildfire progression — Bandipur</option>
+            <option value="cyclone">Cyclone track — Ashani</option>
+          </select>
+        </div>
+        <div><label>Forecast window</label>
+          <select id="simWindow"><option>6 hours</option><option selected>12 hours</option><option>24 hours</option></select>
+        </div>
+        <div><button class="primary" style="width:100%" onclick="runSim()">Run simulation</button></div>
+      </div>
+      <div class="sim-result" id="simResult"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Broadcast alert</h2><span class="hint">CAP-compliant · SMS / push / email</span></div>
+      <form class="alert-form" onsubmit="sendAlert(event)">
+        <label>Geofence target</label>
+        <select><option>Majuli + 20km buffer</option><option>Bandipur forest range</option><option>Visakhapatnam coastal belt</option><option>Custom polygon…</option></select>
+        <label>Severity</label>
+        <select id="alertSev"><option>Warning</option><option>Watch</option><option selected>Critical — immediate evacuation</option></select>
+        <label>Message</label>
+        <textarea rows="3">Flood water rising rapidly near Majuli. Move to higher ground or nearest relief camp immediately. Do not attempt to cross the embankment road.</textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
+          <span class="hint mono" style="color:var(--text-dim)">Channels: SMS · Web Push · Email</span>
+          <button class="danger" type="submit">Broadcast now</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <section style="margin-top:18px;">
+    <div class="panel-head"><h2 style="font-size:15px">Verification queue — crowdsourced reports</h2></div>
+    <div class="panel" style="padding:0;">
+      <table>
+        <thead><tr><th>id</th><th>type</th><th>description</th><th>time</th><th>status</th><th></th></tr></thead>
+        <tbody id="reportTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section style="margin-top:18px;">
+    <div class="panel-head"><h2 style="font-size:15px">Incident triage &amp; unit allocation</h2></div>
+    <div class="panel" style="padding:0;">
+      <table>
+        <thead><tr><th>id</th><th>incident</th><th>priority</th><th>assigned unit</th><th>eta</th><th>status</th></tr></thead>
+        <tbody id="incidentTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/mock-data.js"></script>
+<script>
+  const map = L.map('map').setView([22.9, 82.8], 4.5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {attribution:'&copy; OSM &copy; CARTO', maxZoom:12}).addTo(map);
+  const sevColor = {critical:'#e5544b', warning:'#e8a33d', watch:'#4dd8c8'};
+
+  const layers = {hazard:L.layerGroup().addTo(map), corridor:L.layerGroup().addTo(map), shelter:L.layerGroup().addTo(map), report:L.layerGroup().addTo(map)};
+
+  NIRMAAN_DATA.hazards.forEach(h=>{
+    L.circle([h.lat,h.lng], {radius:h.radiusKm*1000, color:sevColor[h.severity], weight:1.4, fillColor:sevColor[h.severity], fillOpacity:0.18})
+      .bindPopup(`<b>${h.id} — ${h.name}</b><br>${h.type} · ${h.severity} · updated ${h.updated}`).addTo(layers.hazard);
+  });
+  NIRMAAN_DATA.corridors.forEach(c=>{
+    L.polyline(c.points, {color:'#6fbf6f', weight:2, dashArray:'6 5'}).bindPopup(c.name).addTo(layers.corridor);
+  });
+  NIRMAAN_DATA.shelters.forEach(s=>{
+    L.circleMarker([s.lat,s.lng], {radius:6, color:'#6fbf6f', weight:1.5, fillColor:'#6fbf6f', fillOpacity:0.75})
+      .bindPopup(`<b>${s.name}</b><br>${s.occupied}/${s.capacity||'—'} · ${s.status}`).addTo(layers.shelter);
+  });
+  NIRMAAN_DATA.reports.forEach(r=>{
+    L.circleMarker([r.lat,r.lng], {radius:5, color:'#e8a33d', weight:1.5, fillColor:'#e8a33d', fillOpacity:0.9})
+      .bindPopup(`<b>${r.id}</b> — ${r.type}<br>${r.desc}`).addTo(layers.report);
+  });
+
+  document.querySelectorAll('.layer-toggles button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const key = btn.dataset.l;
+      if(map.hasLayer(layers[key])){ map.removeLayer(layers[key]); btn.classList.remove('on'); }
+      else { map.addLayer(layers[key]); btn.classList.add('on'); }
+    });
+  });
+
+  // Sensor list
+  const sList = document.getElementById('sensorList');
+  NIRMAAN_DATA.sensors.forEach(s=>{
+    sList.innerHTML += `<div class="sensor-row">
+      <div><div>${s.label}</div><div class="hint mono" style="font-size:10.5px;">${s.kind} · ${s.trend}</div></div>
+      <span class="sensor-val ${s.danger?'danger':''}">${s.value}</span>
+    </div>`;
+  });
+
+  // Reports table
+  const badgeFor = {pending:'warn', verified:'ok', dispatched:'ok', duplicate:'crit', done:'done'};
+  const rTable = document.getElementById('reportTable');
+  NIRMAAN_DATA.reports.forEach(r=>{
+    rTable.innerHTML += `<tr>
+      <td class="mono">${r.id}</td><td>${r.type}${r.flagged?' <span class="badge crit">dup?</span>':''}</td>
+      <td style="max-width:320px;">${r.desc}</td><td class="mono">${r.time}</td>
+      <td><span class="badge ${badgeFor[r.status]||'ok'}">${r.status}</span></td>
+      <td><button style="padding:4px 10px;font-size:11.5px;" onclick="this.closest('tr').style.opacity=0.4">Verify</button></td>
+    </tr>`;
+  });
+
+  // Incident table
+  const prioColor = {critical:'var(--red)', high:'var(--amber)', medium:'var(--cyan)'};
+  const iTable = document.getElementById('incidentTable');
+  NIRMAAN_DATA.incidents.forEach(i=>{
+    iTable.innerHTML += `<tr>
+      <td class="mono">${i.id}</td><td>${i.title}</td>
+      <td><span class="priority-dot" style="background:${prioColor[i.priority]}"></span>${i.priority}</td>
+      <td>${i.unit}</td><td class="mono">${i.eta}</td><td><span class="badge ${i.status==='on scene'?'done':'ok'}">${i.status}</span></td>
+    </tr>`;
+  });
+
+  // Simulation (deterministic mock projection)
+  const simProfiles = {
+    flood:{area:'46 km² of the Kosi floodplain', infra:'3 sub-stations, 2 highway bridges, 14 villages', pop:'≈ 28,000 residents'},
+    fire:{area:'1,150 hectares of Bandipur reserve forest', infra:'1 forest checkpoint, 2 tourist lodges, ridge access road', pop:'≈ 900 residents, 4 wildlife corridors'},
+    cyclone:{area:'a 60km coastal landfall band near Visakhapatnam', infra:'the port complex, 6 fishing harbours, coastal highway NH16', pop:'≈ 210,000 residents'}
+  };
+  function runSim(){
+    const h = document.getElementById('simHazard').value;
+    const w = document.getElementById('simWindow').value;
+    const p = simProfiles[h];
+    const el = document.getElementById('simResult');
+    el.innerHTML = `<b>Projected ${w} spread:</b> model estimates impact across ${p.area}, threatening ${p.infra}.
+      Estimated population at risk: ${p.pop}. Confidence band: moderate–high, based on current sensor trend.
+      <br><br><span class="hint mono" style="color:var(--text-dim)">Simulated projection for demo purposes — not connected to a live model.</span>`;
+    el.classList.add('show');
+  }
+
+  function sendAlert(e){
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.textContent = 'Broadcasting…'; btn.disabled = true;
+    setTimeout(()=>{ btn.textContent = 'Sent to 3 channels ✓'; setTimeout(()=>{btn.textContent='Broadcast now'; btn.disabled=false;}, 2200); }, 900);
+  }
+</script>
+</body>
+</html>
