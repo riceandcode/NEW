@@ -6,10 +6,10 @@ A static, front-end-only prototype of a national disaster response platform:
 3. **Field Responder** (`field.html`) — offline-first task routing, missing person registry, inventory
 
 Built with plain HTML/CSS/JS + Leaflet.js (map) — no build step, no backend. All "live" data in
-`js/mock-data.js` is simulated so the whole thing runs entirely on GitHub Pages for free.
+`mock-data.js` is simulated so the whole thing runs entirely on GitHub Pages for free.
 
 ## Deploy on GitHub Pages
-1. Create a new GitHub repo and upload this whole folder (keep the `css/` and `js/` folders intact).
+1. Create a new GitHub repo and upload this whole folder (keep the files in the repository root).
 2. Go to **Settings → Pages** → under "Build and deployment" choose **Deploy from a branch**,
    branch `main`, folder `/ (root)` → Save.
 3. Wait ~1 minute, then visit `https://<your-username>.github.io/<repo-name>/`.
